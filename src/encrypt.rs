@@ -86,6 +86,11 @@ impl KeyState {
             || self.rekey_blocks_out.0 > REKEY_BLOCKS_OUT_LIMIT
     }
 
+    #[cfg(test)]
+    pub fn set_rekey_needed(&mut self) {
+        self.rekey_blocks_out = Saturating(u32::MAX);
+    }
+
     pub fn enable_strict_kex(&mut self) {
         self.strict_kex = true;
     }
@@ -157,7 +162,9 @@ impl KeyState {
         // NoRoom failure allows retries.
         if !matches!(e, Err(Error::NoRoom { .. })) {
             self.seq_encrypt += 1;
-            self.rekey_blocks_out += buf.len().div_ceil(REKEY_BLOCK_SIZE) as u32;
+        }
+        if let Ok(len) = e {
+            self.rekey_blocks_out += len.div_ceil(REKEY_BLOCK_SIZE) as u32;
         }
         e
     }
@@ -778,6 +785,14 @@ mod tests {
             let dec_payload = v[SSH_PAYLOAD_START..SSH_PAYLOAD_START + i].to_vec();
             assert_eq!(orig_payload, dec_payload);
         }
+    }
+
+    #[test]
+    fn rekey_count_ignores_buffer_size() {
+        let mut keys = KeyState::new_cleartext();
+        let len = keys.encrypt(20, &mut [0; 1000]).unwrap();
+        let blocks = len.div_ceil(REKEY_BLOCK_SIZE) as u32;
+        assert_eq!(keys.rekey_blocks_out.0, blocks);
     }
 
     #[test]
