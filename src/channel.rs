@@ -3,7 +3,7 @@ use self::packets::ExitSignal;
 #[allow(unused_imports)]
 use {
     crate::error::{Error, Result, TrapBug},
-    log::{debug, error, info, log, trace, warn},
+    crate::logging::{debug, error, info, log, trace, warn},
 };
 
 use core::num::NonZeroUsize;

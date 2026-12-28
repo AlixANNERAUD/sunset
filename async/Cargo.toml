@@ -23,7 +23,9 @@ tokio = { workspace = true, optional = true }
 embedded-io-adapters = { workspace = true, optional = true }
 
 [features]
-default = ["mlkem"]
+default = ["mlkem", "debug-logs"]
+# The trace! and debug! output of sunset and sunset-async.
+debug-logs = ["sunset/debug-logs"]
 # Post-quantum mlkem768x25519-sha256 key exchange. Disabling it (with
 # default-features = false) leaves curve25519-sha256, and saves ~26kB of
 # stack and ~13kB of flash on a Cortex-M7.

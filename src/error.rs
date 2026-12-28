@@ -1,6 +1,6 @@
-use core::str::Utf8Error;
 #[allow(unused_imports)]
-use log::{debug, error, info, log, trace, warn};
+use crate::logging::{debug, error, info, log, trace, warn};
+use core::str::Utf8Error;
 
 use core::fmt::Arguments;
 

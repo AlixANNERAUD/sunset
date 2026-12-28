@@ -32,6 +32,7 @@ mod conn;
 mod encrypt;
 mod ident;
 mod kex;
+mod logging;
 #[cfg(feature = "mldsa")]
 mod mldsa;
 mod random;
