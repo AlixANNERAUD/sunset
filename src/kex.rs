@@ -473,7 +473,7 @@ impl<CS: CliServ> Kex<CS> {
             // We will have already sent our own NewKeys message if we reach thi
             // state, so can unwrap sess_id.
             let sess_id = sess_id.as_ref().unwrap();
-            let dec = KeysRecv::new(&output, sess_id, &algos);
+            let dec = KeysRecv::new(&output, sess_id, &algos)?;
             s.rekey_recv(dec);
             *self = Kex::Idle;
             Ok(())
@@ -655,7 +655,7 @@ impl<CS: CliServ> Kex<CS> {
 
         // The first KEX's H becomes the persistent sess_id
         let sess_id = sess_id.get_or_insert(output.h.clone());
-        let enc = KeysSend::new(&output, sess_id, &algos);
+        let enc = KeysSend::new(&output, sess_id, &algos)?;
         s.rekey_send(enc);
         *self = Kex::NewKeys { output, algos };
         Ok(())
@@ -1441,14 +1441,14 @@ mod tests {
         let sess_id = &sess_id.unwrap();
 
         let mut skeys = crate::encrypt::KeyState::new_cleartext();
-        let enc = KeysSend::new(&sout, sess_id, &salgos);
-        let dec = KeysRecv::new(&sout, sess_id, &salgos);
+        let enc = KeysSend::new(&sout, sess_id, &salgos).unwrap();
+        let dec = KeysRecv::new(&sout, sess_id, &salgos).unwrap();
         skeys.rekey_send(enc);
         skeys.rekey_recv(dec);
 
         let mut ckeys = crate::encrypt::KeyState::new_cleartext();
-        let enc = KeysSend::new(&cout, sess_id, &calgos);
-        let dec = KeysRecv::new(&cout, sess_id, &calgos);
+        let enc = KeysSend::new(&cout, sess_id, &calgos).unwrap();
+        let dec = KeysRecv::new(&cout, sess_id, &calgos).unwrap();
         ckeys.rekey_send(enc);
         ckeys.rekey_recv(dec);
 

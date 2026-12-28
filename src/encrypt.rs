@@ -200,14 +200,14 @@ impl KeysSend {
         kex_out: &kex::KexOutput,
         sess_id: &SessId,
         algos: &kex::Algos<CS>,
-    ) -> Self {
+    ) -> Result<Self> {
         let mut key = [0u8; MAX_KEY_LEN];
         let mut iv = [0u8; MAX_IV_LEN];
 
         let [iv_e, k_e, i_e] =
             if CS::is_client() { ['A', 'C', 'E'] } else { ['B', 'D', 'F'] };
 
-        // OK to unwrap here, have tests for all iv_len and key_len
+        // Never fails, have tests for all iv_len and key_len
         let cipher = {
             let ci = kex_out.compute_key(
                 iv_e,
@@ -221,7 +221,7 @@ impl KeysSend {
                 &mut key,
                 sess_id,
             );
-            EncKey::from_cipher(&algos.cipher_enc, ck, ci).unwrap()
+            EncKey::from_cipher(&algos.cipher_enc, ck, ci)?
         };
 
         let integ = {
@@ -231,10 +231,10 @@ impl KeysSend {
                 &mut key,
                 sess_id,
             );
-            IntegKey::from_integ(&algos.integ_enc, ck).unwrap()
+            IntegKey::from_integ(&algos.integ_enc, ck)?
         };
 
-        Self { cipher, integ }
+        Ok(Self { cipher, integ })
     }
 
     /// Padding is required to meet
@@ -370,14 +370,14 @@ impl KeysRecv {
         kex_out: &kex::KexOutput,
         sess_id: &SessId,
         algos: &kex::Algos<CS>,
-    ) -> Self {
+    ) -> Result<Self> {
         let mut key = [0u8; MAX_KEY_LEN];
         let mut iv = [0u8; MAX_IV_LEN];
 
         let [iv_d, k_d, i_d] =
             if CS::is_client() { ['B', 'D', 'F'] } else { ['A', 'C', 'E'] };
 
-        // OK to unwrap here, have tests for all iv_len and key_len
+        // Never fails, have tests for all iv_len and key_len
         let cipher = {
             let ci = kex_out.compute_key(
                 iv_d,
@@ -391,7 +391,7 @@ impl KeysRecv {
                 &mut key,
                 sess_id,
             );
-            DecKey::from_cipher(&algos.cipher_dec, ck, ci).unwrap()
+            DecKey::from_cipher(&algos.cipher_dec, ck, ci)?
         };
 
         let integ = {
@@ -401,10 +401,10 @@ impl KeysRecv {
                 &mut key,
                 sess_id,
             );
-            IntegKey::from_integ(&algos.integ_dec, ck).unwrap()
+            IntegKey::from_integ(&algos.integ_dec, ck)?
         };
 
-        Self { cipher, integ }
+        Ok(Self { cipher, integ })
     }
 
     /// Decrypts the first block in the buffer
@@ -911,7 +911,7 @@ mod tests {
                 let ko_b = KexOutput::new_test(sharedkey, &h);
 
                 trace!("algos enc {algos:?}");
-                let enc = KeysSend::new(&ko, &sess_id, &algos);
+                let enc = KeysSend::new(&ko, &sess_id, &algos).unwrap();
                 keys_enc.rekey_send(enc);
 
                 // client and server enc/dec keys are derived differently, we need them
@@ -920,9 +920,9 @@ mod tests {
                 trace!("algos dec {algos:?}");
                 // rekey_send here only because it's required
                 // before rekey_recv.
-                let e = KeysSend::new(&ko, &sess_id, &algos);
+                let e = KeysSend::new(&ko, &sess_id, &algos).unwrap();
                 keys_dec.rekey_send(e);
-                let dec = KeysRecv::new(&ko_b, &sess_id, &algos);
+                let dec = KeysRecv::new(&ko_b, &sess_id, &algos).unwrap();
                 keys_dec.rekey_recv(dec);
             } else {
                 trace!("Trying cleartext");
@@ -949,8 +949,8 @@ mod tests {
                     SessId::from_slice(&Sha256::digest(b"some sessid")).unwrap();
                 let sharedkey = b"hello";
                 let ko = KexOutput::new_test(sharedkey, &h);
-                let enc = KeysSend::new(&ko, &sess_id, &algos);
-                let dec = KeysRecv::new(&ko, &sess_id, &algos);
+                let enc = KeysSend::new(&ko, &sess_id, &algos).unwrap();
+                let dec = KeysRecv::new(&ko, &sess_id, &algos).unwrap();
 
                 keys.rekey_send(enc);
                 keys.rekey_recv(dec);
