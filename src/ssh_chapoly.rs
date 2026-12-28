@@ -8,8 +8,7 @@ use {
 
 use chacha20::ChaCha20;
 use chacha20::cipher::{KeyIvInit, StreamCipher, StreamCipherSeek};
-use digest::KeyInit;
-use poly1305::Poly1305;
+use poly1305::{Poly1305, universal_hash::KeyInit};
 use subtle::ConstantTimeEq;
 use zeroize::ZeroizeOnDrop;
 

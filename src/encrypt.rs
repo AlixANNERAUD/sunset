@@ -13,9 +13,13 @@ use core::fmt;
 use core::fmt::Debug;
 use core::num::{Saturating, Wrapping};
 
+#[cfg(feature = "aes")]
 use aes::cipher::{BlockSizeUser, KeyIvInit, KeySizeUser, StreamCipher};
+#[cfg(feature = "aes")]
 use digest::KeyInit;
+#[cfg(feature = "aes")]
 use hmac::Mac;
+#[cfg(any(feature = "aes", test))]
 use sha2::Digest as Sha2DigestForTrait;
 use zeroize::ZeroizeOnDrop;
 
@@ -25,7 +29,10 @@ use ssh_chapoly::SSHChaPoly;
 use sshnames::*;
 
 // TODO: check that Ctr32 is sufficient. Should be OK with SSH rekeying.
+#[cfg(feature = "aes")]
 type Aes256Ctr32BE = ctr::Ctr32BE<aes::Aes256>;
+// Only ciphers without a MAC of their own need it.
+#[cfg(feature = "aes")]
 type HmacSha256 = hmac::Hmac<sha2::Sha256>;
 
 const SSH_MIN_PADLEN: usize = 4;
@@ -323,6 +330,7 @@ impl KeysSend {
         match self.integ {
             IntegKey::ChaPoly => {}
             IntegKey::NoInteg => {}
+            #[cfg(feature = "aes")]
             IntegKey::HmacSha256(k) => {
                 let mut h = HmacSha256::new_from_slice(&k).trap()?;
                 h.update(&seq.to_be_bytes());
@@ -334,6 +342,7 @@ impl KeysSend {
 
         match &mut self.cipher {
             EncKey::ChaPoly(k) => k.encrypt(seq, enc, mac).trap()?,
+            #[cfg(feature = "aes")]
             EncKey::Aes256Ctr(a) => {
                 a.apply_keystream(enc);
             }
@@ -420,6 +429,7 @@ impl KeysRecv {
         #[cfg(not(fuzzing))]
         let len = match &mut self.cipher {
             DecKey::ChaPoly(k) => k.packet_length(seq, buf).trap()?,
+            #[cfg(feature = "aes")]
             DecKey::Aes256Ctr(a) => {
                 a.apply_keystream(&mut buf[..16]);
                 u32::from_be_bytes(buf[..SSH_LENGTH_SIZE].try_into().unwrap())
@@ -472,6 +482,7 @@ impl KeysRecv {
             DecKey::ChaPoly(k) => {
                 k.decrypt(seq, data, mac).map_err(|_| Error::BadDecrypt)?;
             }
+            #[cfg(feature = "aes")]
             DecKey::Aes256Ctr(a) => {
                 // safe index, checked data.len()
                 a.apply_keystream(&mut data[16..]);
@@ -483,6 +494,7 @@ impl KeysRecv {
         match self.integ {
             IntegKey::ChaPoly => {}
             IntegKey::NoInteg => {}
+            #[cfg(feature = "aes")]
             IntegKey::HmacSha256(k) => {
                 let mut h = HmacSha256::new_from_slice(&k).trap()?;
                 h.update(&seq.to_be_bytes());
@@ -514,6 +526,7 @@ impl KeysRecv {
 #[derive(Debug, Clone)]
 pub(crate) enum Cipher {
     ChaPoly,
+    #[cfg(feature = "aes")]
     Aes256Ctr,
     // TODO AesGcm etc
 }
@@ -522,6 +535,7 @@ impl fmt::Display for Cipher {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = match self {
             Self::ChaPoly => SSH_NAME_CHAPOLY,
+            #[cfg(feature = "aes")]
             Self::Aes256Ctr => SSH_NAME_AES256_CTR,
         };
         write!(f, "{n}")
@@ -533,6 +547,7 @@ impl Cipher {
     pub fn from_name(name: &'static str) -> Result<Self, Error> {
         match name {
             SSH_NAME_CHAPOLY => Ok(Cipher::ChaPoly),
+            #[cfg(feature = "aes")]
             SSH_NAME_AES256_CTR => Ok(Cipher::Aes256Ctr),
             _ => Error::bug(),
         }
@@ -542,6 +557,7 @@ impl Cipher {
     pub fn key_len(&self) -> usize {
         match self {
             Cipher::ChaPoly => SSHChaPoly::KEY_LEN,
+            #[cfg(feature = "aes")]
             Cipher::Aes256Ctr => aes::Aes256::key_size(),
         }
     }
@@ -550,6 +566,7 @@ impl Cipher {
     pub fn iv_len(&self) -> usize {
         match self {
             Cipher::ChaPoly => 0,
+            #[cfg(feature = "aes")]
             Cipher::Aes256Ctr => aes::Aes256::block_size(),
         }
     }
@@ -558,6 +575,7 @@ impl Cipher {
     pub fn integ(&self) -> Option<Integ> {
         match self {
             Cipher::ChaPoly => Some(Integ::ChaPoly),
+            #[cfg(feature = "aes")]
             Cipher::Aes256Ctr => None,
         }
     }
@@ -566,6 +584,7 @@ impl Cipher {
 #[derive(ZeroizeOnDrop)]
 pub(crate) enum EncKey {
     ChaPoly(SSHChaPoly),
+    #[cfg(feature = "aes")]
     Aes256Ctr(Aes256Ctr32BE),
     // AesGcm(Todo?)
     NoCipher,
@@ -575,6 +594,7 @@ impl Debug for EncKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = match self {
             Self::ChaPoly(_) => "ChaPoly",
+            #[cfg(feature = "aes")]
             Self::Aes256Ctr(_) => "Aes256Ctr",
             Self::NoCipher => "NoCipher",
         };
@@ -588,6 +608,7 @@ impl Debug for EncKey {
 
 impl EncKey {
     /// Construct a key
+    #[cfg_attr(not(feature = "aes"), allow(unused_variables))]
     pub fn from_cipher<'a>(
         cipher: &Cipher,
         key: &'a [u8],
@@ -597,6 +618,7 @@ impl EncKey {
             Cipher::ChaPoly => {
                 Ok(EncKey::ChaPoly(SSHChaPoly::new_from_slice(key).trap()?))
             }
+            #[cfg(feature = "aes")]
             Cipher::Aes256Ctr => Ok(EncKey::Aes256Ctr(
                 Aes256Ctr32BE::new_from_slices(key, iv).trap()?,
             )),
@@ -605,6 +627,7 @@ impl EncKey {
     pub fn is_aead(&self) -> bool {
         match self {
             EncKey::ChaPoly(_) => true,
+            #[cfg(feature = "aes")]
             EncKey::Aes256Ctr(_a) => false,
             EncKey::NoCipher => false,
         }
@@ -612,6 +635,7 @@ impl EncKey {
     pub fn size_block(&self) -> usize {
         match self {
             EncKey::ChaPoly(_) => SSH_MIN_BLOCK,
+            #[cfg(feature = "aes")]
             EncKey::Aes256Ctr(_) => aes::Aes256::block_size(),
             EncKey::NoCipher => SSH_MIN_BLOCK,
         }
@@ -621,6 +645,7 @@ impl EncKey {
 #[derive(ZeroizeOnDrop)]
 pub(crate) enum DecKey {
     ChaPoly(SSHChaPoly),
+    #[cfg(feature = "aes")]
     Aes256Ctr(Aes256Ctr32BE),
     // AesGcm256
     // AesCtr256
@@ -631,6 +656,7 @@ impl Debug for DecKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = match self {
             Self::ChaPoly(_) => "ChaPoly",
+            #[cfg(feature = "aes")]
             Self::Aes256Ctr(_) => "Aes256Ctr",
             Self::NoCipher => "NoCipher",
         };
@@ -640,6 +666,7 @@ impl Debug for DecKey {
 
 impl DecKey {
     /// Construct a key
+    #[cfg_attr(not(feature = "aes"), allow(unused_variables))]
     pub fn from_cipher<'a>(
         cipher: &Cipher,
         key: &'a [u8],
@@ -649,6 +676,7 @@ impl DecKey {
             Cipher::ChaPoly => {
                 Ok(DecKey::ChaPoly(SSHChaPoly::new_from_slice(key).trap()?))
             }
+            #[cfg(feature = "aes")]
             Cipher::Aes256Ctr => Ok(DecKey::Aes256Ctr(
                 Aes256Ctr32BE::new_from_slices(key, iv).trap()?,
             )),
@@ -657,6 +685,7 @@ impl DecKey {
     pub fn is_aead(&self) -> bool {
         match self {
             DecKey::ChaPoly(_) => true,
+            #[cfg(feature = "aes")]
             DecKey::Aes256Ctr(_a) => false,
             DecKey::NoCipher => false,
         }
@@ -664,6 +693,7 @@ impl DecKey {
     pub fn size_block(&self) -> usize {
         match self {
             DecKey::ChaPoly(_) => SSH_MIN_BLOCK,
+            #[cfg(feature = "aes")]
             DecKey::Aes256Ctr(_) => aes::Aes256::block_size(),
             DecKey::NoCipher => SSH_MIN_BLOCK,
         }
@@ -674,6 +704,7 @@ impl DecKey {
 #[derive(Debug, Clone)]
 pub(crate) enum Integ {
     ChaPoly,
+    #[cfg(feature = "aes")]
     HmacSha256,
     // aesgcm?
 }
@@ -682,6 +713,7 @@ impl Integ {
     /// Matches a MAC name. Should not be called for AEAD ciphers, instead use [`EncKey::integ`] etc
     pub fn from_name(name: &'static str) -> Result<Self, Error> {
         match name {
+            #[cfg(feature = "aes")]
             SSH_NAME_HMAC_SHA256 => Ok(Integ::HmacSha256),
             _ => Error::bug(),
         }
@@ -690,6 +722,7 @@ impl Integ {
     fn key_len(&self) -> usize {
         match self {
             Integ::ChaPoly => 0,
+            #[cfg(feature = "aes")]
             Integ::HmacSha256 => 32,
         }
     }
@@ -699,6 +732,7 @@ impl fmt::Display for Integ {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = match self {
             Self::ChaPoly => SSH_NAME_CHAPOLY,
+            #[cfg(feature = "aes")]
             Self::HmacSha256 => SSH_NAME_HMAC_SHA256,
         };
         write!(f, "{n}")
@@ -708,6 +742,7 @@ impl fmt::Display for Integ {
 #[derive(Clone)]
 pub(crate) enum IntegKey {
     ChaPoly,
+    #[cfg(feature = "aes")]
     HmacSha256([u8; 32]),
     // aesgcm?
     NoInteg,
@@ -717,6 +752,7 @@ impl Debug for IntegKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = match self {
             Self::ChaPoly => "ChaPoly",
+            #[cfg(feature = "aes")]
             Self::HmacSha256(_) => "HmacSha256",
             Self::NoInteg => "NoInteg",
         };
@@ -725,15 +761,18 @@ impl Debug for IntegKey {
 }
 
 impl IntegKey {
+    #[cfg_attr(not(feature = "aes"), allow(unused_variables))]
     pub fn from_integ(integ: &Integ, key: &[u8]) -> Result<Self, Error> {
         match integ {
             Integ::ChaPoly => Ok(IntegKey::ChaPoly),
+            #[cfg(feature = "aes")]
             Integ::HmacSha256 => Ok(IntegKey::HmacSha256(key.try_into().trap()?)),
         }
     }
     pub fn size_out(&self) -> usize {
         match self {
             IntegKey::ChaPoly => SSHChaPoly::TAG_LEN,
+            #[cfg(feature = "aes")]
             IntegKey::HmacSha256(_) => sha2::Sha256::output_size(),
             IntegKey::NoInteg => 0,
         }
@@ -817,7 +856,8 @@ mod tests {
     fn algo_combos() -> impl Iterator<Item = Option<kex::Algos<Client>>> {
         // TODO make this combinatorial
         // order is enc, dec
-        const COMBOS: [(Cipher, Integ, Cipher, Integ); 4] = [
+        const COMBOS: &[(Cipher, Integ, Cipher, Integ)] = &[
+            #[cfg(feature = "aes")]
             (
                 Cipher::Aes256Ctr,
                 Integ::HmacSha256,
@@ -825,7 +865,9 @@ mod tests {
                 Integ::HmacSha256,
             ),
             (Cipher::ChaPoly, Integ::ChaPoly, Cipher::ChaPoly, Integ::ChaPoly),
+            #[cfg(feature = "aes")]
             (Cipher::Aes256Ctr, Integ::HmacSha256, Cipher::ChaPoly, Integ::ChaPoly),
+            #[cfg(feature = "aes")]
             (Cipher::ChaPoly, Integ::ChaPoly, Cipher::Aes256Ctr, Integ::HmacSha256),
         ];
         COMBOS

@@ -7,6 +7,9 @@
 - `CliEvent` and `ServEvent` have a new `Disconnected` variant, so
   exhaustive matches on them need updating.
 
+- A user of `default-features = false` must enable the new feature `aes` to keep
+  the cipher aes256-ctr and its MAC hmac-sha2-256.
+
 ### Added
 
 - `Runner::disconnect()` and `SSHServer::disconnect()` send
@@ -17,6 +20,9 @@
 
 - `Runner::auth_banner()` and `SSHServer::auth_banner()` send
   `SSH_MSG_USERAUTH_BANNER` (RFC4252 s5.4).
+
+- `aes` feature, on by default. Without it `chacha20-poly1305@openssh.com` is
+  the only cipher, which makes the binary smaller.
 
 ## 0.6.0 - 2026-08-02
 
