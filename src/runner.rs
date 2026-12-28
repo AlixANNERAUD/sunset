@@ -1099,32 +1099,86 @@ mod tests {
         }
     }
 
-    /// An output buffer that is too small for a KEX packet gives an error, also
-    /// in a debug build.
+    /// Runs a KEX, then a second one that `cli_starts` or the server starts.
+    /// `serv_out` is the size of the server output buffer. Returns the number of
+    /// KEXes that the server completed, and the error that ended the next one.
     #[cfg(feature = "mlkem")]
-    #[test]
-    fn small_output_buffer_kex() {
+    fn two_kexes(serv_out: usize, cli_starts: bool) -> (usize, Result<()>) {
         let mut bufs = [[0; 3000]; 3];
         let [cli_in, cli_out, serv_in] = &mut bufs;
-        // Enough for KexInit, but not for KexDHReply of mlkem768x25519
-        let mut serv_out = [0; 1000];
+        let mut serv_out = vec![0; serv_out];
         let mut cli = Runner::new_client(cli_in, cli_out);
         let mut serv = Runner::new_server(serv_in, &mut serv_out);
         let key = SignKey::generate(KeyType::Ed25519, None).unwrap();
 
-        for _ in 0..10 {
-            cli.progress().unwrap();
+        let mut kexes = 0;
+        for i in 0..60 {
+            if i == 30 {
+                assert_eq!(kexes, 1);
+                let keys = if cli_starts { &mut cli.keys } else { &mut serv.keys };
+                keys.set_rekey_needed();
+            }
+            match cli.progress().unwrap() {
+                Event::Cli(CliEvent::Hostkey(h)) => h.accept().unwrap(),
+                Event::Cli(CliEvent::Username(u)) => u.username("u").unwrap(),
+                _ => (),
+            }
             transfer(&mut cli, &mut serv);
-            if let Event::Serv(ServEvent::Hostkeys(h)) = serv.progress().unwrap() {
-                assert!(matches!(
-                    h.hostkeys(&[&key]),
-                    Err(Error::BusySend { unsupported: true, .. })
-                ));
-                return;
+            match serv.progress().unwrap() {
+                Event::Serv(ServEvent::Hostkeys(h)) => {
+                    if let Err(e) = h.hostkeys(&[&key]) {
+                        return (kexes, Err(e));
+                    }
+                    kexes += 1;
+                }
+                Event::Serv(ServEvent::FirstAuth(a)) => a.allow().unwrap(),
+                _ => (),
             }
             transfer(&mut serv, &mut cli);
         }
-        panic!("no key exchange");
+        (kexes, Ok(()))
+    }
+
+    /// An output buffer that is too small for a KEX packet gives an error, also
+    /// in a debug build. The packets of a second KEX are encrypted, so they are
+    /// larger.
+    #[cfg(feature = "mlkem")]
+    #[test]
+    fn small_output_buffer_kex() {
+        use crate::packets::MessageNumber;
+
+        for cli_starts in [true, false] {
+            // Enough for KexInit, but not for KexDHReply of mlkem768x25519
+            let (kexes, r) = two_kexes(1000, cli_starts);
+            assert_eq!(kexes, 0);
+            assert!(matches!(
+                r,
+                Err(Error::BusySend {
+                    packet: MessageNumber::SSH_MSG_KEXDH_REPLY,
+                    unsupported: true
+                })
+            ));
+
+            // ExtInfo follows the first KEX, and needs more room than a second KEX
+            if cfg!(feature = "rsa") {
+                continue;
+            }
+
+            // Enough for the first KEX, but not for NewKeys of the second one
+            let (kexes, r) = two_kexes(1319, cli_starts);
+            assert_eq!(kexes, 1);
+            assert!(matches!(
+                r,
+                Err(Error::BusySend {
+                    packet: MessageNumber::SSH_MSG_NEWKEYS,
+                    unsupported: true
+                })
+            ));
+
+            let (kexes, r) = two_kexes(1320, cli_starts);
+            assert_eq!(kexes, 2);
+            r.unwrap();
+        }
     }
 
     /// An application may ignore environment requests, the session continues.
