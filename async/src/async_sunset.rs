@@ -171,7 +171,7 @@ impl<'a, CS: CliServ> AsyncSunset<'a, CS> {
         let rx_stop = Signal::<SunsetRawMutex, ()>::new();
 
         let tx = async {
-            self.output_loop(wsock).await.inspect(|r| warn!("tx complete {r:?}"))
+            self.output_loop(wsock).await.inspect_err(|e| warn!("tx complete: {e}"))
         };
         let tx = select(tx, tx_stop.wait());
 
@@ -202,7 +202,7 @@ impl<'a, CS: CliServ> AsyncSunset<'a, CS> {
                     rxbuf = &rxbuf[n..];
                 }
             }
-            .inspect(|r| warn!("rx complete {r:?}"))
+            .inspect_err(|e: &Error| warn!("rx complete: {e}"))
         };
 
         // TODO: if RX fails (bad decrypt etc) it doesn't cancel prog, so gets stuck

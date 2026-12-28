@@ -98,7 +98,10 @@ impl Channels {
     }
 
     pub fn by_handle_mut(&mut self, handle: &ChanHandle) -> &mut Channel {
-        self.get_mut(handle.0).unwrap()
+        let Ok(ch) = self.get_mut(handle.0) else {
+            panic!("handle without a channel");
+        };
+        ch
     }
 
     /// Must be called when an application has finished with a channel.
@@ -1008,10 +1011,9 @@ impl Channel {
                 if let ChannelReqType::Unknown(u) = &p.req {
                     warn!("Unknown channel req type \"{}\"", u)
                 } else {
-                    // OK unwrap: tested for Unknown
                     warn!(
                         "Unhandled channel req \"{}\"",
-                        p.req.variant_name().unwrap()
+                        p.req.variant_name().unwrap_or_default()
                     )
                 };
                 Err(Error::SSHProtoUnsupported)
@@ -1040,10 +1042,9 @@ impl Channel {
                 if let ChannelReqType::Unknown(u) = &p.req {
                     warn!("Unknown channel req type \"{}\"", u)
                 } else {
-                    // OK unwrap: tested for Unknown
                     warn!(
                         "Unhandled channel req \"{}\"",
-                        p.req.variant_name().unwrap()
+                        p.req.variant_name().unwrap_or_default()
                     )
                 };
                 Err(Error::SSHProtoUnsupported)
