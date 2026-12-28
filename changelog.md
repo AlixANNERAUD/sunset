@@ -7,6 +7,9 @@
 - `CliEvent` and `ServEvent` have a new `Disconnected` variant, so
   exhaustive matches on them need updating.
 
+- `sunset-async` reads from the socket in parts of 256 bytes, not 1024, without
+  the `larger` feature. The future of a connection is 768 bytes smaller.
+
 ### Added
 
 - `Runner::disconnect()` and `SSHServer::disconnect()` send

@@ -37,4 +37,15 @@ pub const MAX_USERNAME: usize = 31;
 #[cfg(feature = "larger")]
 pub const MAX_USERNAME: usize = 256;
 
+/// Size of the buffer between the socket and the packet buffer in `sunset-async`
+///
+/// It is a part of the future of each connection. A larger packet needs more
+/// than one read. A larger size can be set with `larger` crate feature.
+#[cfg(not(feature = "larger"))]
+pub const RECEIVE_BUFFER: usize = 256;
+
+/// Size of the buffer between the socket and the packet buffer in `sunset-async`
+#[cfg(feature = "larger")]
+pub const RECEIVE_BUFFER: usize = 1024;
+
 // TODO: server auth timeout/tries
