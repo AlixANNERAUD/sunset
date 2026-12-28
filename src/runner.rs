@@ -1099,6 +1099,34 @@ mod tests {
         }
     }
 
+    /// An output buffer that is too small for a KEX packet gives an error, also
+    /// in a debug build.
+    #[cfg(feature = "mlkem")]
+    #[test]
+    fn small_output_buffer_kex() {
+        let mut bufs = [[0; 3000]; 3];
+        let [cli_in, cli_out, serv_in] = &mut bufs;
+        // Enough for KexInit, but not for KexDHReply of mlkem768x25519
+        let mut serv_out = [0; 1000];
+        let mut cli = Runner::new_client(cli_in, cli_out);
+        let mut serv = Runner::new_server(serv_in, &mut serv_out);
+        let key = SignKey::generate(KeyType::Ed25519, None).unwrap();
+
+        for _ in 0..10 {
+            cli.progress().unwrap();
+            transfer(&mut cli, &mut serv);
+            if let Event::Serv(ServEvent::Hostkeys(h)) = serv.progress().unwrap() {
+                assert!(matches!(
+                    h.hostkeys(&[&key]),
+                    Err(Error::BusySend { unsupported: true, .. })
+                ));
+                return;
+            }
+            transfer(&mut serv, &mut cli);
+        }
+        panic!("no key exchange");
+    }
+
     /// An application may ignore environment requests, the session continues.
     #[test]
     fn dropped_env_request() {

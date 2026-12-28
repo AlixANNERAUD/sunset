@@ -449,8 +449,9 @@ impl<'a> TrafOut<'a> {
             // so we don't need to worry about incorrect reordering.
             match self.send_packet_inner(&p, keys) {
                 Err(Error::NoRoom { .. }) => {
-                    debug_assert!(!is_kex, "KEX packets should have room");
-                    // non-kex packets get deferred
+                    // Non-kex packets get deferred. A KEX starts with an empty
+                    // buffer, so a KEX packet has no room only when the buffer is
+                    // too small for it. It can't be deferred: BusySend below.
                 }
                 res => return res,
             }
