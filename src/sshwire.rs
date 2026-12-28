@@ -311,8 +311,11 @@ impl<'de> SSHSource<'de> for DecodeBytes<'de> {
 ///
 /// Has u32 length prefix and an extra 0x00 byte if the MSB is set.
 pub fn hash_mpint(hash_ctx: &mut impl SSHWireDigestUpdate, m: &[u8]) {
-    // OK unwrap, hash_ser can't fail since Mpint::enc can't fail
-    hash_ser(hash_ctx, &Mpint::new(m)).unwrap();
+    // hash_ser can't fail since Mpint::enc can't fail. The hash makes the keys, so
+    // it must never continue without the value.
+    let Ok(()) = hash_ser(hash_ctx, &Mpint::new(m)) else {
+        panic!("mpint hash");
+    };
 }
 
 ///////////////////////////////////////////////
@@ -407,7 +410,7 @@ impl Debug for TextString<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let s = core::str::from_utf8(self.0);
         if let Ok(s) = s {
-            write!(f, "TextString(\"{}\")", s.escape_default())
+            write!(f, "TextString({s:?})")
         } else {
             write!(f, "TextString(not utf8!, {:02x?})", self.0)
         }
@@ -417,11 +420,7 @@ impl Debug for TextString<'_> {
 impl Display for TextString<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let s = core::str::from_utf8(self.0);
-        if let Ok(s) = s {
-            write!(f, "\"{}\"", s.escape_default())
-        } else {
-            write!(f, "{:?}", self)
-        }
+        if let Ok(s) = s { write!(f, "{s:?}") } else { write!(f, "{:?}", self) }
     }
 }
 
