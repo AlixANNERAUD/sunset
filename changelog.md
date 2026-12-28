@@ -13,6 +13,9 @@
 - A user of `default-features = false` must enable the new feature `aes` to keep
   the cipher aes256-ctr and its MAC hmac-sha2-256.
 
+- `sunset-async` reads from the socket in parts of 256 bytes, not 1024, without
+  the `larger` feature. The future of a connection is 768 bytes smaller.
+
 ### Added
 
 - `Runner::disconnect()` and `SSHServer::disconnect()` send

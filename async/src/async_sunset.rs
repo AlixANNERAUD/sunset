@@ -20,7 +20,7 @@ use embedded_io_async::{Read, Write};
 
 use crate::async_channel::ChanIO;
 use sunset::ChanData::{Normal, Stderr};
-use sunset::config::MAX_CHANNELS;
+use sunset::config::{self, MAX_CHANNELS};
 use sunset::error::TrapBug;
 use sunset::event::Event;
 use sunset::{ChanData, ChanHandle, ChanNum, CliServ, Error, Result, Runner, error};
@@ -176,7 +176,7 @@ impl<'a, CS: CliServ> AsyncSunset<'a, CS> {
         let tx = select(tx, tx_stop.wait());
 
         // rxbuf outside the async block avoids an extraneous copy somehow
-        let mut rxbuf = [0; 1024];
+        let mut rxbuf = [0; config::RECEIVE_BUFFER];
         let rx = async {
             loop {
                 // TODO: make sunset read directly from socket, no intermediate buffer.
