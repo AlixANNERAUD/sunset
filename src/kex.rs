@@ -67,7 +67,13 @@ const fixed_options_hostsig: &[&str] = &[
     SSH_NAME_MLDSA87_P384,
 ];
 
-const fixed_options_cipher: &[&str] = &[SSH_NAME_CHAPOLY, SSH_NAME_AES256_CTR];
+const fixed_options_cipher: &[&str] = &[
+    SSH_NAME_CHAPOLY,
+    #[cfg(feature = "aes")]
+    SSH_NAME_AES256_CTR,
+];
+// Without the "aes" feature each cipher has its own MAC, so that this name is
+// never chosen. It stays in the list for peers that expect a common MAC.
 const fixed_options_mac: &[&str] = &[SSH_NAME_HMAC_SHA256];
 const fixed_options_comp: &[&str] = &[SSH_NAME_NONE];
 
@@ -1195,6 +1201,7 @@ mod tests {
         for k in kex::fixed_options_cipher.iter() {
             encrypt::Cipher::from_name(k).unwrap();
         }
+        #[cfg(feature = "aes")]
         for k in kex::fixed_options_mac.iter() {
             encrypt::Integ::from_name(k).unwrap();
         }

@@ -37,7 +37,7 @@ Working:
 - Password and public key authentication
 - ed25519, ecdsa256, and rsa signatures (rsa requires alloc)
 - curve25519 and hybrid mlkem key exchange
-- chacha20-poly1305 and aes256-ctr
+- chacha20-poly1305 and aes256-ctr (`aes` feature)
 - `~.` client escape sequences
 - SFTP server
 - standalone commandline client `sunsetc`

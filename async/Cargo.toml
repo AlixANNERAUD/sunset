@@ -23,13 +23,15 @@ tokio = { workspace = true, optional = true }
 embedded-io-adapters = { workspace = true, optional = true }
 
 [features]
-default = ["mlkem", "debug-logs"]
+default = ["mlkem", "debug-logs", "aes"]
 # The trace! and debug! output of sunset and sunset-async.
 debug-logs = ["sunset/debug-logs"]
 # Post-quantum mlkem768x25519-sha256 key exchange. Disabling it (with
 # default-features = false) leaves curve25519-sha256, and saves ~26kB of
 # stack and ~13kB of flash on a Cortex-M7.
 mlkem = ["sunset/mlkem"]
+# aes256-ctr. See the feature of sunset.
+aes = ["sunset/aes"]
 
 # Use a critical-section mutex to lock state. This feature must be enabled
 # to run on executors that require futures to be Send (such as default Tokio).
