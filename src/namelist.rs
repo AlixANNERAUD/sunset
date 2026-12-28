@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use {
     crate::error::{Error, Result},
-    log::{debug, error, info, log, trace, warn},
+    crate::logging::{debug, error, info, log, trace, warn},
 };
 
 use ascii::{AsciiChar::Comma, AsciiStr};

@@ -1,5 +1,5 @@
 #[allow(unused_imports)]
-pub use log::{debug, error, info, log, trace, warn};
+use crate::logging::{debug, error, info, log, trace, warn};
 
 use core::future::{Future, poll_fn};
 use core::pin::pin;

@@ -98,7 +98,12 @@ p384 = { version = "0.14", optional = true, default-features = false, features =
 ecdsa = { version = "0.17.0", default-features = false, optional = true , features = ["algorithm"]}
 
 [features]
-default = ["mlkem"]
+default = ["mlkem", "debug-logs"]
+# The trace! and debug! output of this crate. Disabling it removes the messages
+# and the formatting code of packets from the binary. The levels info and above
+# stay. The max_level features of the log crate change every crate of a program,
+# this feature changes only sunset.
+debug-logs = []
 std = ["snafu/std", "ssh-key?/alloc", "larger", "mlkem", "alloc"]
 alloc = ["ssh-key?/alloc"]
 backtrace = ["snafu/backtrace"]

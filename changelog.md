@@ -7,6 +7,9 @@
 - `CliEvent` and `ServEvent` have a new `Disconnected` variant, so
   exhaustive matches on them need updating.
 
+- A user of `default-features = false` must enable the new feature `debug-logs`
+  to keep the `trace!` and `debug!` messages.
+
 ### Added
 
 - `Runner::disconnect()` and `SSHServer::disconnect()` send
@@ -17,6 +20,9 @@
 
 - `Runner::auth_banner()` and `SSHServer::auth_banner()` send
   `SSH_MSG_USERAUTH_BANNER` (RFC4252 s5.4).
+
+- `debug-logs` feature, on by default. Without it the `trace!` and `debug!`
+  messages of `sunset` and `sunset-async` are not in the binary.
 
 ## 0.6.0 - 2026-08-02
 

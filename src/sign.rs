@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use {
     crate::error::*,
-    log::{debug, error, info, log, trace, warn},
+    crate::logging::{debug, error, info, log, trace, warn},
 };
 
 use ed25519_dalek as dalek;

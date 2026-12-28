@@ -3,7 +3,7 @@ use self::{conn::DispatchEvent, event::CliEventId};
 #[allow(unused_imports)]
 use {
     crate::error::{Error, Result, TrapBug},
-    log::{debug, error, info, log, trace, warn},
+    crate::logging::{debug, error, info, log, trace, warn},
 };
 
 use heapless::String;

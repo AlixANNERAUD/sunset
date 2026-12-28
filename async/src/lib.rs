@@ -21,6 +21,7 @@
 mod async_channel;
 mod async_sunset;
 mod client;
+mod logging;
 mod server;
 
 pub use client::SSHClient;
