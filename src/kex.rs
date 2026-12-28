@@ -191,13 +191,13 @@ impl KexHash {
         // Recreate our own kexinit packet to hash.
         let own_kexinit = make_kexinit(our_cookie, algo_conf);
         if CS::is_client() {
-            kh.hash_slice(ident::OUR_VERSION);
-            kh.hash_slice(remote_version);
+            kh.hash_slice(ident::OUR_VERSION)?;
+            kh.hash_slice(remote_version)?;
             hash_ser_length(&mut kh.hash_ctx, &own_kexinit)?;
             hash_ser_length(&mut kh.hash_ctx, remote_kexinit)?;
         } else {
-            kh.hash_slice(remote_version);
-            kh.hash_slice(ident::OUR_VERSION);
+            kh.hash_slice(remote_version)?;
+            kh.hash_slice(ident::OUR_VERSION)?;
             hash_ser_length(&mut kh.hash_ctx, remote_kexinit)?;
             hash_ser_length(&mut kh.hash_ctx, &own_kexinit)?
         }
@@ -216,21 +216,20 @@ impl KexHash {
         // TODO: q_c and q_s need to be padded as mpint (extra 0x00 if high bit set)
         // for ecdsa and DH modes, but not for curve25519.
 
-        self.hash_slice(q_c);
-        self.hash_slice(q_s);
-        Ok(())
+        self.hash_slice(q_c)?;
+        self.hash_slice(q_s)
     }
 
     /// Compute the remainder of the hash, consuming KexHash
-    fn finish(mut self, k: &KexKey) -> SessId {
-        k.hash(&mut self.hash_ctx);
+    fn finish(mut self, k: &KexKey) -> Result<SessId> {
+        k.hash(&mut self.hash_ctx)?;
         // OK unwrap, hash sized
-        SessId::from_slice(&self.hash_ctx.finalize()).unwrap()
+        Ok(SessId::from_slice(&self.hash_ctx.finalize()).unwrap())
     }
 
     // Hashes a slice, with added u32 length prefix.
-    fn hash_slice(&mut self, v: &[u8]) {
-        let _ = hash_ser(&mut self.hash_ctx, &BinString(v));
+    fn hash_slice(&mut self, v: &[u8]) -> Result<()> {
+        hash_ser(&mut self.hash_ctx, &BinString(v))
     }
 }
 
@@ -244,12 +243,13 @@ enum KexKey<'a> {
 }
 
 impl<'a> KexKey<'a> {
-    fn hash(&self, hash_ctx: &mut impl SSHWireDigestUpdate) {
+    fn hash(&self, hash_ctx: &mut impl SSHWireDigestUpdate) -> Result<()> {
         match self {
-            Self::Mpint(k) => hash_mpint(hash_ctx, k),
-            Self::String(k) => {
-                let _ = hash_ser(hash_ctx, &BinString(k));
+            Self::Mpint(k) => {
+                hash_mpint(hash_ctx, k);
+                Ok(())
             }
+            Self::String(k) => hash_ser(hash_ctx, &BinString(k)),
         }
     }
 }
@@ -913,16 +913,16 @@ impl fmt::Debug for KexOutput {
 impl KexOutput {
     /// Older algorithms define K shared secret to be a mpint.
     /// mlkem and sntrup define it as a string.
-    fn new(k: KexKey, kex_hash: KexHash) -> Self {
-        let h = kex_hash.finish(&k);
+    fn new(k: KexKey, kex_hash: KexHash) -> Result<Self> {
+        let h = kex_hash.finish(&k)?;
 
         // current kex all use sha256
         let mut partial_hash = Sha256::new();
 
-        k.hash(&mut partial_hash);
+        k.hash(&mut partial_hash)?;
         partial_hash.update(&h);
 
-        KexOutput { h, partial_hash }
+        Ok(KexOutput { h, partial_hash })
     }
 
     /// Constructor from a direct SessId
@@ -1026,7 +1026,7 @@ impl KexCurve25519 {
             kex_hash.hash_pubkeys(theirs, self.pubkey())?;
         }
         let shsec = self.raw_secret(theirs)?;
-        Ok(KexOutput::new(KexKey::Mpint(shsec.as_bytes()), kex_hash))
+        KexOutput::new(KexKey::Mpint(shsec.as_bytes()), kex_hash)
     }
 }
 
@@ -1171,7 +1171,7 @@ impl KexMlkemX25519 {
         combiner.update(&ec_secret);
         // TODO zeroize
         let comb_sec = combiner.finalize();
-        Ok(KexOutput::new(KexKey::String(&comb_sec), kex_hash))
+        KexOutput::new(KexKey::String(&comb_sec), kex_hash)
     }
 }
 
