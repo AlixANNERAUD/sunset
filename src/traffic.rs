@@ -433,7 +433,8 @@ impl<'a> TrafOut<'a> {
     /// packet will be enqueued to be sent later. If the deferred packet queue
     /// is full, `NoRoom` will be returned.
     ///
-    /// `BusySend` error is recoverable, others should be treated as fatal.
+    /// `BusySend` error is recoverable, except for a KEX packet. Others should be
+    /// treated as fatal.
     pub(crate) fn send_packet(
         &mut self,
         p: packets::Packet,
@@ -478,12 +479,8 @@ impl<'a> TrafOut<'a> {
         })
     }
 
-    // Check some invariants, and track whether we're sending KEX.
-    fn track_send_packet(
-        &mut self,
-        p: &packets::Packet,
-        keys: &mut KeyState,
-    ) -> Result<()> {
+    // Check some invariants
+    fn check_send_packet(&self, p: &packets::Packet, keys: &KeyState) -> Result<()> {
         // Check that packets are being encrypted
         // This is checked in release and debug.
         match p.category() {
@@ -505,7 +502,11 @@ impl<'a> TrafOut<'a> {
             ));
         }
 
-        // Track KEX sending state
+        Ok(())
+    }
+
+    // Track whether we're sending KEX. Only for a packet that was sent.
+    fn track_send_packet(&mut self, p: &packets::Packet) {
         match p {
             Packet::KexInit(_) => {
                 debug_assert!(!self.sending_kex);
@@ -517,8 +518,6 @@ impl<'a> TrafOut<'a> {
             }
             _ => (),
         }
-
-        Ok(())
     }
 
     /// Serializes and and encrypts a packet to send
@@ -532,7 +531,7 @@ impl<'a> TrafOut<'a> {
         p: &packets::Packet,
         keys: &mut KeyState,
     ) -> Result<()> {
-        self.track_send_packet(p, keys)?;
+        self.check_send_packet(p, keys)?;
 
         // Either a fresh buffer or appending to write
         let (idx, len) = match self.state {
@@ -540,6 +539,7 @@ impl<'a> TrafOut<'a> {
             TxState::Write { idx, len } => (idx, len),
             TxState::Closed => {
                 trace!("Dropped output after close {p:?}");
+                self.track_send_packet(p);
                 return Ok(());
             }
         };
@@ -556,6 +556,7 @@ impl<'a> TrafOut<'a> {
         // Encrypt in place
         let elen = keys.encrypt(plen, wbuf)?;
         self.state = TxState::Write { idx, len: len + elen };
+        self.track_send_packet(p);
         Ok(())
     }
 
@@ -808,5 +809,41 @@ impl<'a> TryFrom<Packet<'a>> for DeferredPacket {
             // Unhandled types
             _ => return error::SSHProtoUnsupported.fail(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The KEX state changes only when the packet was sent
+    #[test]
+    fn no_room_keeps_kex_state() {
+        let mut keys = KeyState::new_cleartext();
+        let conf = crate::kex::AlgoConfig::new(false);
+        let cookie = packets::KexCookie::generate().unwrap();
+        let kexinit = || crate::kex::make_kexinit(&cookie, &conf);
+
+        let mut bufs = [[0; 1000]; 3];
+        let [large, small, exact] = &mut bufs;
+        let mut out = TrafOut::new(large);
+        out.send_packet(kexinit(), &mut keys).unwrap();
+        assert!(out.sending_kex);
+        let len = out.output_buf().len();
+
+        // KexInit has no room
+        let mut out = TrafOut::new(&mut small[..len - 1]);
+        assert!(out.send_packet(kexinit(), &mut keys).is_err());
+        assert!(!out.sending_kex);
+
+        // KexInit fills the buffer, NewKeys has no room
+        let mut out = TrafOut::new(&mut exact[..len]);
+        out.send_packet(kexinit(), &mut keys).unwrap();
+        assert!(out.send_packet(packets::NewKeys {}.into(), &mut keys).is_err());
+        assert!(out.sending_kex);
+
+        out.consume_output(len);
+        out.send_packet(packets::NewKeys {}.into(), &mut keys).unwrap();
+        assert!(!out.sending_kex);
     }
 }
